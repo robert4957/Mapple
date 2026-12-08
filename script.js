@@ -65,7 +65,7 @@ let selector = {
 let inGame = false;
 
 function updateSelector(e) {
-  // Scaleing because css makes canvas display differently from internal size
+  // scaling because css makes canvas display differently from internal size
   const scaleX = canvas.width / canvas.clientWidth;
   const scaleY = canvas.height / canvas.clientHeight;
   if (!selector.draw) {
@@ -141,7 +141,7 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 
 function changeGameState(e) {
-  // Scaleing because css makes canvas half size
+  // scaling because css makes canvas half size
     const scaleX = canvas.width / canvas.clientWidth;
     const scaleY = canvas.height / canvas.clientHeight;
     ctx.font = "bold 64px tinos"
