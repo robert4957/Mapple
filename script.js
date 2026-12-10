@@ -4,9 +4,13 @@ const CANVAS_HEIGHT  = 940;
 const FILTER = 780;
 const FRUIT_COLUMNS = 17;
 const FRUIT_ROWS = 10;
+const GAME_MODE = Object.freeze({
+  CLASSIC: "classic",
+  FILTERED: "filtered",
+})
 let boardSum = null;
 let score = 0;
-let gameMode = "filtered";
+let gameMode = GAME_MODE.FILTERED;
 const song = new Audio("assets/fruit_song.mp3");
 song.loop =- true;
 const clickSound = new Audio("assets/click.mp3");
@@ -418,14 +422,14 @@ const classic = document.querySelector("#classic");
 filtered.classList.add("selected");
 
 function switchMode() {
-  if (gameMode === "filtered") {
+  if (gameMode === GAME_MODE.FILTERED) {
     filtered.classList.remove("selected");
     classic.classList.add("selected");
-    gameMode = "classic";
+    gameMode = GAME_MODE.CLASSIC;
   } else {
     classic.classList.remove("selected");
     filtered.classList.add("selected");
-    gameMode = "filtered";
+    gameMode = GAME_MODE.FILTERED;
   }
   console.log(`Mode switched to ${gameMode}`);
 }
