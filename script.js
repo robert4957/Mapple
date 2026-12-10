@@ -1,3 +1,52 @@
+// Firebase
+import { auth } from "./firebase-config.js";
+import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+
+let currentUser = null;
+const logInButton = document.querySelector("#log-in");
+const logOutButton = document.querySelector("#log-out")
+const authCantText = document.querySelector("#auth-cant-text");
+
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    currentUser = user;
+    logInButton.style.display = "none";
+    logOutButton.style.display = "block";
+    console.log("logged in")
+  } else {
+    logInButton.style.display = "block";
+    logOutButton.style.display = "none";
+  }
+})
+
+logOutButton.addEventListener("click", e => {
+  if (!inGame) {
+    signOut(auth).then(() => {
+      alert("Log out successful")
+    }).catch(error => {
+      const errorMessage = error.message;
+      alert(errorMessage);
+    })
+  } else {
+    authCantText.textContent = "Cannot log out while in game. Reset to log out."
+    setTimeout(() => {
+      authCantText.textContent = "";
+    }, 3000)
+  }
+})
+
+logInButton.addEventListener("click", e => {
+  if (!inGame) {
+    window.location.href = "login.html"
+  } else {
+    authCantText.textContent = "Cannot log in while in game. Reset to log in."
+    setTimeout(() => {
+      authCantText.textContent = "";
+    }, 3000)
+  }
+})
+
+// Game
 const APPLE_SIZE = 64;
 const CANVAS_WIDTH = 1440;
 const CANVAS_HEIGHT  = 940;
@@ -8,6 +57,7 @@ const GAME_MODE = Object.freeze({
   CLASSIC: "classic",
   FILTERED: "filtered",
 })
+let inGame = false;
 let boardSum = null;
 let score = 0;
 let gameMode = GAME_MODE.FILTERED;
@@ -72,8 +122,6 @@ let selector = {
   yEnd: null,
   draw: false,
 };
-
-let inGame = false;
 
 function updateSelector(e) {
   // Scaling because css makes canvas display differently from internal size
