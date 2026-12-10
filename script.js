@@ -22,6 +22,13 @@ async function loadImages() {
   );
 }
 
+// Preload all fonts drawn on canvas to prevent incorrect text offset
+await Promise.all([
+    document.fonts.load("bold 64px tinos"),
+    document.fonts.load("bold 36px tinos"),
+    document.fonts.load("bold 30px tinos"),
+  ]);
+
 await loadImages();
 const canvas = document.querySelector("canvas");
 
