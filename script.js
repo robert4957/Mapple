@@ -241,11 +241,11 @@ function createAppleArray() {
       appleArr.push(row);
     }
     if (appleArr[FRUIT_ROWS - 1][FRUIT_COLUMNS - 1].number !== 10) {
-      if (gameMode === "classic") {
+      if (gameMode === GAME_MODE.CLASSIC) {
         console.log(sum);
         boardSum = sum;
         break;
-      } else if (gameMode === "filtered" && sum <= FILTER) {
+      } else if (gameMode === GAME_MODE.FILTERED && sum <= FILTER) {
         console.log(sum);
         boardSum = sum;
         break;
