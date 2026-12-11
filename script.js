@@ -53,6 +53,12 @@ logInButton.addEventListener("click", e => {
   }
 })
 
+// -------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Temp
+// document.querySelector("#test-button").addEventListener("click", (e) => {
+//   score = 170;
+// });
 
 
 // Game
@@ -67,6 +73,7 @@ const GAME_MODE = Object.freeze({
   FILTERED: "filtered",
 })
 let inGame = false;
+let finalTimeCheck = false;
 let boardSum = null;
 let score = 0;
 let gameMode = GAME_MODE.FILTERED;
@@ -74,6 +81,7 @@ const song = new Audio("assets/fruit_song.mp3");
 song.loop =- true;
 const clickSound = new Audio("assets/click.mp3");
 let volume = 100;
+let finalTime = null; // Use if the player gets a full clear.
 
 // Wait for images to load
 async function loadImages() {
@@ -147,7 +155,7 @@ function updateSelector(e) {
 
 function checkCollision(remove) {
   const timePassed = currentTime - startTime;
-  if (timePassed >= 120000) {
+  if (timePassed >= 120000 || score == 170) {
     return false;
   }
   let [xStart, xEnd] = (selector.xStart < selector.xEnd)
@@ -237,6 +245,7 @@ function changeGameState(e) {
     // Reset button clicked
     if (offsetX >= 110 && offsetX <= 110 + 95 && offsetY >= CANVAS_HEIGHT  - 55 && offsetY <= CANVAS_HEIGHT  - 55 + 40) {
       inGame = false;
+      finalTimeCheck = false;
       song.pause();
       clickSound.currentTime = 0;
       clickSound.play();
@@ -433,11 +442,16 @@ function draw(timestamp) {
   ctx.font = "bold 36px tinos"
 
   // End song if game is over
-  if (timePassed > 120000 && !song.paused) {
+  if ((timePassed > 120000 || score == 170) && !song.paused) {
     song.pause();
   }
 
-  if (timePassed > 120000) {
+  // Draw game over score
+  if ((timePassed > 120000 || score == 170)) {
+    if (score == 170 && !finalTimeCheck) {
+      finalTime = Math.round(timePassed / 100) / 10;
+      finalTimeCheck = true;
+    }
     ctx.imageSmoothingEnabled = false;
     ctx.font = "bold 64px tinos";
     ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
@@ -456,9 +470,11 @@ function draw(timestamp) {
     ctx.restore();
     ctx.save();
     ctx.translate(CANVAS_WIDTH / 2, scoreHeight);
-    const itsOverSize = ctx.measureText("It's over.").width;
+    // Change text depending on if player got full clear
+    let itsOverText = score < 170 ? "It's over." : `Time: ${finalTime}`;
+    const itsOverSize = ctx.measureText(itsOverText).width;
+    ctx.fillText(itsOverText, -itsOverSize / 2, -32);
     const scoreSize = ctx.measureText(`Score: ${score}`).width;
-    ctx.fillText("It's over.", -itsOverSize / 2, -32);
     ctx.fillText(`Score: ${score}`, -scoreSize / 2, 32);
     ctx.restore();
     ctx.shadowColor = "transparent"; 
