@@ -18,6 +18,7 @@ form.addEventListener("submit", (e) => {
 
   createUserWithEmailAndPassword(auth, email, password).then((userCredential) => {
     const user = userCredential.user;
+    window.location.replace("username.html")
   }).catch((error) => {
     const errorCode = error.code;
     const errorMessage = error.message;

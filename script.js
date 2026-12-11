@@ -1,18 +1,25 @@
 // Firebase
-import { auth } from "./firebase-config.js";
+import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 let currentUser = null;
 const logInButton = document.querySelector("#log-in");
 const logOutButton = document.querySelector("#log-out")
 const authCantText = document.querySelector("#auth-cant-text");
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   if (user) {
     currentUser = user;
     logInButton.style.display = "none";
     logOutButton.style.display = "block";
     console.log("logged in")
+    const userRef = doc(db, "users", user.uid);
+    const userSnapshot = await getDoc(userRef);
+
+    if (!userSnapshot.exists()) {
+      window.location.replace("username.html");
+    }
   } else {
     logInButton.style.display = "block";
     logOutButton.style.display = "none";
@@ -45,6 +52,8 @@ logInButton.addEventListener("click", e => {
     }, 3000)
   }
 })
+
+
 
 // Game
 const APPLE_SIZE = 64;
