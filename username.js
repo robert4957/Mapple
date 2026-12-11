@@ -8,7 +8,6 @@ let usernameSuccess = false;
 const form = document.querySelector("#username");
 const errorText = document.querySelector("#usernameError");
 
-// Need to add some client side verification for descriptive error messages
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (currentUser == null) {
