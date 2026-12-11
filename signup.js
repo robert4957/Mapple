@@ -22,8 +22,13 @@ form.addEventListener("submit", (e) => {
   }).catch((error) => {
     const errorCode = error.code;
     const errorMessage = error.message;
-    errorText.textContent = errorMessage;
-  })
+    console.log(errorCode);
+    if (errorCode == "auth/email-already-in-use") {
+      errorText.textContent = "Email already in use";
+    } else {
+      errorText.textContent = errorMessage;
+    }
+  });
   
 })
 
