@@ -8,7 +8,7 @@ let usernameSuccess = false;
 const form = document.querySelector("#username");
 const errorText = document.querySelector("#usernameError");
 
-
+// Need to add some client side verification for descriptive error messages
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (currentUser == null) {
@@ -18,8 +18,20 @@ form.addEventListener("submit", async (e) => {
   console.log("whatup 2")
   const uid = currentUser.uid;
   const formData = new FormData(e.target);
-  const username = formData.get("username");
-  const docUsername = username.trim().toLowerCase();
+  const username = formData.get("username").trim();
+
+  // Client side username validation
+  console.log(username)
+  if (!(username.length >= 1 && username.length <= 16)) {
+    console.log("enter check")
+    errorText.textContent = "Username must be between 1 and 16 characters"
+    return;
+  } else if (!(/^[a-zA-Z0-9_-]+$/.test(username))) {
+    errorText.textContent = "Username can only contain letters, numbers, hyphens, and underscores"
+    return;
+  }
+
+  const docUsername = username.toLowerCase();
   const usernameRef = doc(db, "usernames", docUsername);
   const userRef = doc(db, "users", uid)
 
@@ -55,5 +67,7 @@ onAuthStateChanged(auth, async (user) => {
     if (userSnapshot.exists()) {
       window.location.replace("index.html");
     }
+  } else {
+    window.location.replace("index.html");
   }
-})
+});

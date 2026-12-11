@@ -29,7 +29,7 @@ onAuthStateChanged(auth, async (user) => {
 logOutButton.addEventListener("click", e => {
   if (!inGame) {
     signOut(auth).then(() => {
-      alert("Log out successful")
+      console.log("Log out successful");
     }).catch(error => {
       const errorMessage = error.message;
       alert(errorMessage);
