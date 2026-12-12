@@ -1,7 +1,7 @@
 // Firebase
 import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+import { doc, getDoc, runTransaction, collection, query, orderBy, limit, onSnapshot, } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
 let currentUser = null;
 const logInButton = document.querySelector("#log-in");
@@ -53,12 +53,157 @@ logInButton.addEventListener("click", e => {
   }
 })
 
+async function uploadScore(score) {
+  if (!currentUser) {
+    console.log("not logged in");
+    return;
+  }
+  const uid = currentUser.uid;
+  const todayUTC = new Date().toISOString().slice(0, 10);
+  const userRef = doc(db, "users", uid);
+  const todayScoreRef = doc(db, "highScores", todayUTC, "scores", uid);
+  const allTimeScoreRef = doc(db, "highScores", "allTime", "scores", uid);
+  let username = null;
+  let todayScore = 0;
+  let allTimeScore = 0;
+  try {
+      await runTransaction(db, async (transaction) => {
+        const userSnapshot = await transaction.get(userRef);
+        const todayScoreSnapshot = await transaction.get(todayScoreRef);
+        const allTimeScoreSnapshot = await transaction.get(allTimeScoreRef);
+  
+        if (userSnapshot.exists()) {
+          username = userSnapshot.data().username;
+          if (username == null) {
+            return;
+          }
+        } else {
+          return;
+        }
+
+        if (todayScoreSnapshot.exists()) {
+          todayScore = todayScoreSnapshot.data().score;
+        }
+
+
+        if (allTimeScoreSnapshot.exists()) {
+          allTimeScore = allTimeScoreSnapshot.data().score;
+        }
+
+        if (score > todayScore) {
+          console.log(`${score} is higher than ${todayScore}`);
+          transaction.set(todayScoreRef, {username, score});
+        }
+
+        if (score > allTimeScore) {
+          transaction.set(allTimeScoreRef, {username, score});
+        }
+      });
+    } catch (e) {
+      console.log("Score upload failed");
+    }
+}
+
+const allTimeQuery = query(
+  collection(db, "highScores", "allTime", "scores"),
+  orderBy("score", "desc"),
+  limit(10),
+);
+
+
+const todayQuery = query(
+  collection(db, "highScores", new Date().toISOString().slice(0, 10), "scores"),
+  orderBy("score", "desc"),
+  limit(10),
+);
+
+onSnapshot(
+  allTimeQuery,
+  (snapshot) => {
+    const topScores = snapshot.docs.map((doc) => doc.data());
+    let position = 1;
+    const leaderboard = document.querySelector("#all-time-leaderboard")
+    leaderboard.replaceChildren();
+    
+    const topLeaderboard = document.createElement("div");
+    topLeaderboard.classList.add("top-leaderboard");
+    const topText = document.createElement("span");
+    topText.textContent = "All Time";
+    topLeaderboard.appendChild(topText);
+    leaderboard.appendChild(topLeaderboard);
+
+
+    for (const topScore of topScores) {
+      const username = topScore.username;
+      const score = topScore.score;
+      const leaderboardElement = document.createElement("div");
+      leaderboardElement.classList.add("leaderboard-element");
+      const posSpan = document.createElement("span");
+      posSpan.textContent = position++;
+      const userSpan = document.createElement("span");
+      userSpan.textContent = username;
+      const scoreSpan = document.createElement("span");
+      scoreSpan.textContent = score;
+      leaderboardElement.appendChild(posSpan);
+      leaderboardElement.appendChild(userSpan);
+      leaderboardElement.appendChild(scoreSpan);
+      leaderboard.appendChild(leaderboardElement);
+    }
+    console.log(topScores);
+  },
+  (error) => {
+    console.log(error);
+  }
+);
+
+onSnapshot(
+  todayQuery,
+  (snapshot) => {
+    const topScores = snapshot.docs.map((doc) => doc.data());
+    let position = 1;
+    const leaderboard = document.querySelector("#today-leaderboard")
+    leaderboard.replaceChildren();
+    
+    const topLeaderboard = document.createElement("div");
+    topLeaderboard.classList.add("top-leaderboard");
+    const topText = document.createElement("span");
+    topText.textContent = "Today";
+    topLeaderboard.appendChild(topText);
+    leaderboard.appendChild(topLeaderboard);
+
+
+    for (const topScore of topScores) {
+      const username = topScore.username;
+      const score = topScore.score;
+      const leaderboardElement = document.createElement("div");
+      leaderboardElement.classList.add("leaderboard-element");
+      const posSpan = document.createElement("span");
+      posSpan.textContent = position++;
+      const userSpan = document.createElement("span");
+      userSpan.textContent = username;
+      const scoreSpan = document.createElement("span");
+      scoreSpan.textContent = score;
+      leaderboardElement.appendChild(posSpan);
+      leaderboardElement.appendChild(userSpan);
+      leaderboardElement.appendChild(scoreSpan);
+      leaderboard.appendChild(leaderboardElement);
+    }
+    console.log(topScores);
+  },
+  (error) => {
+    console.log(error);
+  }
+);
+
+
 // -------------------------------------------------------------------------------------------------------------------------------------------------
 
 // Temp
-// document.querySelector("#test-button").addEventListener("click", (e) => {
-//   score = 170;
-// });
+document.querySelector("#test-button").addEventListener("click", (e) => {
+  const score = Math.floor(Math.random() * 170);
+  uploadScore(score);
+  console.log(score);
+});
 
 
 // Game
@@ -73,7 +218,7 @@ const GAME_MODE = Object.freeze({
   FILTERED: "filtered",
 })
 let inGame = false;
-let finalTimeCheck = false;
+let gameOver = false;
 let boardSum = null;
 let score = 0;
 let gameMode = GAME_MODE.FILTERED;
@@ -236,7 +381,8 @@ function changeGameState(e) {
       startTime = Date.now();
       score = 0;
       song.currentTime = 0;
-      console.log("playing song")
+      clickSound.currentTime = 0;
+      clickSound.play();
       song.play();
       scoreAccel = CANVAS_HEIGHT * 4;
       scoreHeight = 0;
@@ -245,7 +391,7 @@ function changeGameState(e) {
     // Reset button clicked
     if (offsetX >= 110 && offsetX <= 110 + 95 && offsetY >= CANVAS_HEIGHT  - 55 && offsetY <= CANVAS_HEIGHT  - 55 + 40) {
       inGame = false;
-      finalTimeCheck = false;
+      gameOver = false;
       song.pause();
       clickSound.currentTime = 0;
       clickSound.play();
@@ -447,10 +593,13 @@ function draw(timestamp) {
   }
 
   // Draw game over score
-  if ((timePassed > 120000 || score == 170)) {
-    if (score == 170 && !finalTimeCheck) {
+  if ((timePassed > 120000 || score == 170) && inGame) {
+    if (score == 170 && !gameOver) {
       finalTime = Math.round(timePassed / 100) / 10;
-      finalTimeCheck = true;
+    }
+    if (!gameOver && inGame) {
+      uploadScore(score);
+      gameOver = true;
     }
     ctx.imageSmoothingEnabled = false;
     ctx.font = "bold 64px tinos";
