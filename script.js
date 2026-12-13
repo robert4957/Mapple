@@ -313,6 +313,7 @@ function fixReplayBufferSize(buffer) {
 }
 
 function fixReplayAppleArray(arr) {
+  arr = [...arr]
   const newArr = [];
   for (let y = 0; y < FRUIT_ROWS; y++) {
     const row = [];
