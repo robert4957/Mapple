@@ -139,3 +139,7 @@ input {
 #log-out {
   display: none;
 }
+
+.test-button {
+  display: none;
+}
