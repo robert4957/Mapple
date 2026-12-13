@@ -21,13 +21,17 @@
   <img src = "assets/fruitbox apple selected.png" id="apple-selected">
   <div id="viewport">
     <div id="auth-container">
-      <button class="auth-button" id="test-button"><span class="auth-text">Test</span></button>
       <span id="auth-cant-text" style="color: red";></span>
       <button class="auth-button" id="log-in"><a class="auth-text">Log In</a></button>
       <button class="auth-button" id="log-out"><span class="auth-text">Log Out</span></button>
     </div>
     <div id="above">
       <p>Mapple</p>
+      <div class="button-container">
+      <div id="filtered">Filtered</div>
+      <button id="switch">Switch</button>
+      <div id="classic">Classic</div>
+    </div>
       <div id="sound-control">
         <label for="mute-music">Music</label>
         <input type="checkbox" id="mute-music" checked>
@@ -36,11 +40,6 @@
       </div>
     </div>
     <canvas id="canvas" width="1440" height="940">Fruit box game.</canvas>
-    <div class="button-container">
-      <div id="filtered">Filtered</div>
-      <button id="switch">Switch</button>
-      <div id="classic">Classic</div>
-    </div>
     <div id="leaderboards">
       <div class="leaderboard" id="today-leaderboard">
         <div class="top-leaderboard">

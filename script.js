@@ -276,7 +276,6 @@ onSnapshot(
 //   }
 // });
 
-document.querySelector("#test-button").style = "display: none";
 
 
 // Replay buffer setup
@@ -324,6 +323,17 @@ function fixReplayAppleArray(arr) {
   }
   return newArr;
 }
+
+// Adding sounds to some buttons
+document.querySelector("#switch").addEventListener("click", (e) => {
+  clickSound.currentTime = 0;
+  clickSound.play();
+});
+
+document.querySelector("#mute-music").addEventListener("click", (e) => {
+  clickSound.currentTime = 0;
+  clickSound.play();
+})
 
 // Game
 const APPLE_SIZE = 64;
@@ -725,7 +735,7 @@ function draw(timestamp) {
 
   // Draw score
   const scoreWidth = ctx.measureText(`${score}`).width;
-  ctx.fillStyle = "rgb(9 204 9)";
+  ctx.fillStyle = "rgb(0, 204, 102)";
   ctx.lineWidth = 2;
   if (currentTime - startTime < 120000) {
     ctx.fillText(`${score}`, CANVAS_WIDTH - 110 - scoreWidth / 2, 110); // 120 for original parity
@@ -735,7 +745,7 @@ function draw(timestamp) {
   // 18 x 600
   const timePassed = currentTime - startTime;
   gameClock = timePassed;
-  ctx.strokeStyle = "rgb(9 204 9";
+  ctx.strokeStyle = "rgb(0, 204, 102)";
   if (timePassed < 120000) {
     ctx.strokeRect(CANVAS_WIDTH - 120, 180, 18, 600);
     ctx.fillRect(CANVAS_WIDTH - 119, 181 + (598 / 120000) * timePassed, 16, 598 - (598 / 120000) * timePassed);
@@ -777,7 +787,7 @@ function draw(timestamp) {
     }
     recordingReplay = false;
     ctx.imageSmoothingEnabled = false;
-    ctx.font = "bold 64px tinos";
+    ctx.font = "bold 96px tinos";
     ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
     ctx.shadowBlur = 4;
     ctx.shadowOffsetX = 4;
@@ -795,11 +805,12 @@ function draw(timestamp) {
     ctx.save();
     ctx.translate(CANVAS_WIDTH / 2, scoreHeight);
     // Change text depending on if player got full clear
-    let itsOverText = score < 170 ? "It's over." : `Time: ${finalTime}`;
+    let itsOverText = score < 170 ? "Score" : `Time: ${finalTime}`;
     const itsOverSize = ctx.measureText(itsOverText).width;
-    ctx.fillText(itsOverText, -itsOverSize / 2, -32);
-    const scoreSize = ctx.measureText(`Score: ${score}`).width;
-    ctx.fillText(`Score: ${score}`, -scoreSize / 2, 32);
+    ctx.fillText(itsOverText, -itsOverSize / 2, -64);
+    ctx.font = "bold 120px tinos";
+    const scoreSize = ctx.measureText(`${score}`).width;
+    ctx.fillText(`${score}`, -scoreSize / 2, 32);
     ctx.restore();
     ctx.shadowColor = "transparent"; 
     ctx.font = "bold 36px tinos";
