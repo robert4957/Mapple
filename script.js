@@ -53,7 +53,7 @@ logInButton.addEventListener("click", e => {
   }
 })
 
-async function uploadScore(score) {
+async function uploadScore(score, replayAppleArr, replayBuffer, replayBufferClicks) {
   if (!currentUser) {
     console.log("not logged in");
     return;
@@ -92,11 +92,11 @@ async function uploadScore(score) {
 
         if (score > todayScore) {
           console.log(`${score} is higher than ${todayScore}`);
-          transaction.set(todayScoreRef, {username, score});
+          transaction.set(todayScoreRef, {username, score, replayAppleArr, replayBuffer, replayBufferClicks});
         }
 
         if (score > allTimeScore) {
-          transaction.set(allTimeScoreRef, {username, score});
+          transaction.set(allTimeScoreRef, {username, score, replayAppleArr, replayBuffer, replayBufferClicks});
         }
       });
     } catch (e) {
@@ -117,6 +117,8 @@ const todayQuery = query(
   limit(10),
 );
 
+
+
 onSnapshot(
   allTimeQuery,
   (snapshot) => {
@@ -135,7 +137,7 @@ onSnapshot(
 
     for (const topScore of topScores) {
       const username = topScore.username;
-      const score = topScore.score;
+      const aScore = topScore.score;
       const leaderboardElement = document.createElement("div");
       leaderboardElement.classList.add("leaderboard-element");
       const posSpan = document.createElement("span");
@@ -143,10 +145,39 @@ onSnapshot(
       const userSpan = document.createElement("span");
       userSpan.textContent = username;
       const scoreSpan = document.createElement("span");
-      scoreSpan.textContent = score;
+      scoreSpan.textContent = aScore;
+      const replaySpan = document.createElement("span");
+      replaySpan.textContent = "View"
+      replaySpan.style = "cursor: pointer;"
+      replaySpan.addEventListener("click", (e) => {
+        if (!inGame) {
+          replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
+          console.log(replayAppleArr);
+          replayBuffer = topScore.replayBuffer;
+          replayBufferClicks = topScore.replayBufferClicks;
+          appleArr = structuredClone(replayAppleArr);
+          inReplay = true;
+          inGame = true;
+          startTime = Date.now();
+          replayClock = startTime;
+          score = 0;
+          song.currentTime = 0;
+          clickSound.currentTime = 0;
+          clickSound.play();
+          song.play();
+          scoreAccel = CANVAS_HEIGHT * 4;
+          scoreHeight = 0;
+        } else {
+          authCantText.textContent = "Cannot load replay while in game";
+          setTimeout(() => {
+            authCantText.textContent = "";
+          }, 3000)
+        }
+      });
       leaderboardElement.appendChild(posSpan);
       leaderboardElement.appendChild(userSpan);
       leaderboardElement.appendChild(scoreSpan);
+      leaderboardElement.appendChild(replaySpan);
       leaderboard.appendChild(leaderboardElement);
     }
     console.log(topScores);
@@ -174,7 +205,7 @@ onSnapshot(
 
     for (const topScore of topScores) {
       const username = topScore.username;
-      const score = topScore.score;
+      const aScore = topScore.score;
       const leaderboardElement = document.createElement("div");
       leaderboardElement.classList.add("leaderboard-element");
       const posSpan = document.createElement("span");
@@ -182,10 +213,39 @@ onSnapshot(
       const userSpan = document.createElement("span");
       userSpan.textContent = username;
       const scoreSpan = document.createElement("span");
-      scoreSpan.textContent = score;
+      scoreSpan.textContent = aScore;
+      const replaySpan = document.createElement("span");
+      replaySpan.textContent = "View"
+      replaySpan.style = "cursor: pointer;"
+      replaySpan.addEventListener("click", (e) => {
+        if (!inGame) {
+          replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
+          console.log(replayAppleArr);
+          replayBuffer = topScore.replayBuffer;
+          replayBufferClicks = topScore.replayBufferClicks;
+          appleArr = structuredClone(replayAppleArr);
+          inReplay = true;
+          inGame = true;
+          startTime = Date.now();
+          replayClock = startTime;
+          score = 0;
+          song.currentTime = 0;
+          clickSound.currentTime = 0;
+          clickSound.play();
+          song.play();
+          scoreAccel = CANVAS_HEIGHT * 4;
+          scoreHeight = 0;
+        } else {
+          authCantText.textContent = "Cannot load replay while in game";
+          setTimeout(() => {
+            authCantText.textContent = "";
+          }, 3000)
+        }
+      });
       leaderboardElement.appendChild(posSpan);
       leaderboardElement.appendChild(userSpan);
       leaderboardElement.appendChild(scoreSpan);
+      leaderboardElement.appendChild(replaySpan);
       leaderboard.appendChild(leaderboardElement);
     }
     console.log(topScores);
@@ -199,12 +259,70 @@ onSnapshot(
 // -------------------------------------------------------------------------------------------------------------------------------------------------
 
 // Temp
-document.querySelector("#test-button").addEventListener("click", (e) => {
-  const score = Math.floor(Math.random() * 170);
-  uploadScore(score);
-  console.log(score);
-});
+// document.querySelector("#test-button").addEventListener("click", (e) => {
+//   if (!inGame) {
+//     appleArr = structuredClone(replayAppleArr);
+//     inReplay = true;
+//     inGame = true;
+//     startTime = Date.now();
+//     replayClock = startTime;
+//     score = 0;
+//     song.currentTime = 0;
+//     clickSound.currentTime = 0;
+//     clickSound.play();
+//     song.play();
+//     scoreAccel = CANVAS_HEIGHT * 4;
+//     scoreHeight = 0;
+//   }
+// });
 
+document.querySelector("#test-button").style = "display: none";
+
+
+// Replay buffer setup
+let inReplay = false;
+let recordingReplay = true;
+let replayBuffer = resetBuffer();
+let replayBufferClicks = resetBuffer();
+let replayAppleArr  = null;
+
+function resetBuffer() {
+  const buffer = [];
+  for (let i = 0; i < 120; i++) {
+    buffer.push([]);
+  }
+  return buffer;
+}
+
+function fixReplayBufferSize(buffer) {
+  const n = buffer.length;
+
+  if (n <= 60) {
+    return buffer;
+  }
+
+  const newBuffer = [];
+  const step = (n - 1) / (60 - 1);
+
+  for (let i = 0; i < 60; i++) {
+    const index = Math.round(i * step);
+    newBuffer.push(buffer[index]);
+  }
+
+  return newBuffer;
+}
+
+function fixReplayAppleArray(arr) {
+  const newArr = [];
+  for (let y = 0; y < FRUIT_ROWS; y++) {
+    const row = [];
+    for (let x = 0; x < FRUIT_COLUMNS; x++) {
+      row.push(arr.shift());
+    }
+    newArr.push(row);
+  }
+  return newArr;
+}
 
 // Game
 const APPLE_SIZE = 64;
@@ -227,6 +345,8 @@ song.loop =- true;
 const clickSound = new Audio("assets/click.mp3");
 let volume = 100;
 let finalTime = null; // Use if the player gets a full clear.
+let gameClock = 0;
+let replayClock = 0;
 
 // Wait for images to load
 async function loadImages() {
@@ -296,6 +416,10 @@ function updateSelector(e) {
   }
   selector.xEnd = e.offsetX * scaleX;
   selector.yEnd = e.offsetY * scaleY;
+
+  if (gameClock < 120000 && !inReplay && recordingReplay) {
+    replayBuffer[Math.floor(gameClock / 1000)].push({time: gameClock, ...selector})
+  }
 }
 
 function checkCollision(remove) {
@@ -345,17 +469,23 @@ function checkCollision(remove) {
 
 function removeSelector() {
   // Check if fruit selection sums to 10
+  if (gameClock < 120000 && !inReplay && recordingReplay) {
+    replayBufferClicks[Math.floor(gameClock / 1000)].push({time: gameClock, ...selector});
+  }
   checkCollision(true);
   appleArr.flat().forEach(apple => {
     apple.selected = false;
   });
   selector.draw = false;
-  canvas.removeEventListener("pointermove", updateSelector);
-  document.removeEventListener("pointerup", removeSelector);
+  if (!inReplay) {
+    canvas.removeEventListener("pointermove", updateSelector);
+    document.removeEventListener("pointerup", removeSelector);
+  }
 }
 
 canvas.addEventListener("pointerdown", (e) => {
-  if (inGame) {
+  if (inGame && gameClock < 120000 && !inReplay && recordingReplay) {
+    // replayBufferClicks[Math.floor(gameClock / 1000)].push({action: "click", time: gameClock});
     canvas.addEventListener("pointermove", updateSelector);
     document.addEventListener("pointerup", removeSelector); // On document so selector doesnt behave weirdly when leaving canvas
   }
@@ -377,6 +507,10 @@ function changeGameState(e) {
   if (!inGame) {
     if (offsetX >= xPlayButton && offsetX <= xPlayButtonEnd && offsetY >= yPlayButton && offsetY <= yPlaybuttonEnd) {
       createAppleArray();
+      replayAppleArr = structuredClone(appleArr);
+      replayBuffer = resetBuffer();
+      replayBufferClicks = resetBuffer();
+      recordingReplay = true;
       inGame = true;
       startTime = Date.now();
       score = 0;
@@ -391,6 +525,7 @@ function changeGameState(e) {
     // Reset button clicked
     if (offsetX >= 110 && offsetX <= 110 + 95 && offsetY >= CANVAS_HEIGHT  - 55 && offsetY <= CANVAS_HEIGHT  - 55 + 40) {
       inGame = false;
+      inReplay = false;
       gameOver = false;
       song.pause();
       clickSound.currentTime = 0;
@@ -425,7 +560,7 @@ class Apple {
 }
 
 // Create fruit
-const appleArr = [];
+let appleArr = [];
 const AppleSeperation = APPLE_SIZE + 3;
 const StartPosition = [(CANVAS_WIDTH - AppleSeperation * FRUIT_COLUMNS) / 2, (CANVAS_HEIGHT - AppleSeperation * FRUIT_ROWS) / 2];
 
@@ -485,7 +620,7 @@ function draw(timestamp) {
   ctx.drawImage(document.querySelector("#background"), 0, 0);
   
 
-  if (!inGame) {
+  if (!inGame && !inReplay) {
     ctx.fillStyle = "rgb(0 204 102)";
     ctx.font = "bold 64px tinos"
     const playWidth = ctx.measureText("Play").width;
@@ -506,6 +641,31 @@ function draw(timestamp) {
     ctx.font = "bold 36px tinos"
     requestAnimationFrame(draw);
     return;
+  }
+
+  const replayTime = Date.now() - startTime;
+  if (inReplay && replayTime <= 120000) {
+    const previousReplayTime = replayClock;
+    const moveBufferClicks = replayBufferClicks.filter((click) => click.time > previousReplayTime && click.time <= replayTime);
+    const moveBuffer = replayBuffer.filter((pos) => pos.time > previousReplayTime && pos.time <= replayTime);
+    const selPos = moveBuffer.pop();
+    if (selPos) {
+      selector.xStart = selPos.xStart;
+      selector.yStart = selPos.yStart;
+      selector.xEnd = selPos.xEnd;
+      selector.yEnd = selPos.yEnd;
+      selector.draw = selPos.draw;
+    }
+    for (let click of moveBufferClicks) {
+      selector.xStart = click.xStart;
+      selector.yStart = click.yStart;
+      selector.xEnd = click.xEnd;
+      selector.yEnd = click.yEnd;
+      selector.draw = click.draw;
+      removeSelector();
+    }
+    // console.log(replayClock);
+    replayClock = replayTime;
   }
 
   // Draw fruit grid
@@ -573,6 +733,7 @@ function draw(timestamp) {
   // Draw timer
   // 18 x 600
   const timePassed = currentTime - startTime;
+  gameClock = timePassed;
   ctx.strokeStyle = "rgb(9 204 9";
   if (timePassed < 120000) {
     ctx.strokeRect(CANVAS_WIDTH - 120, 180, 18, 600);
@@ -594,13 +755,26 @@ function draw(timestamp) {
 
   // Draw game over score
   if ((timePassed > 120000 || score == 170) && inGame) {
+    if (recordingReplay) {      
+      for (let i = 0; i < replayBuffer.length; i++) {
+        replayBuffer[i] = fixReplayBufferSize(replayBuffer[i]);
+      }
+      for (let i = 0; i < replayBufferClicks.length; i++) {
+        replayBufferClicks[i] = fixReplayBufferSize(replayBufferClicks[i]);
+      }
+    }
+
     if (score == 170 && !gameOver) {
       finalTime = Math.round(timePassed / 100) / 10;
     }
-    if (!gameOver && inGame) {
-      uploadScore(score);
+    // console.log(`${!gameOver} & ${inGame} & ${recordingReplay}`);
+    if (!gameOver && inGame && recordingReplay) {
+      console.log("Uploading score");
+      uploadScore(score, replayAppleArr.flat(), replayBuffer.flat(), replayBufferClicks.flat());
+      console.log(replayAppleArr.flat())
       gameOver = true;
     }
+    recordingReplay = false;
     ctx.imageSmoothingEnabled = false;
     ctx.font = "bold 64px tinos";
     ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
