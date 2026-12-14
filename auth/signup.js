@@ -34,6 +34,6 @@ form.addEventListener("submit", (e) => {
 
 onAuthStateChanged(auth, (user) => {
   if (user) {
-    window.location.replace("index.html");
+    window.location.replace("../game/index.html");
   }
 })

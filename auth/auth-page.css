@@ -1,0 +1,49 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+* {
+  font-family: tinos;
+}
+
+body {
+  background-color: #beffb3;
+}
+
+button{
+  background-color: #00cc66; 
+  border: none;
+  padding: 8px 16px;
+  cursor: pointer;
+  color: white;
+  font-weight: bold;
+  margin-top: 15px;
+  margin-bottom: 15px;
+  font-size: 16px;
+}
+
+div {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+}
+
+form {
+  display: flex;
+  justify-items: center;
+  align-items: center;
+  flex-direction: column;
+  background-color: white;
+  border: black 2px solid;
+  border-radius: 30px;
+  width: 50%;
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+
+input {
+  width: 85%;
+  margin-top: 15px;
+  font-size: 16px;
+}
