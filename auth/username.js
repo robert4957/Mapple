@@ -48,7 +48,7 @@ form.addEventListener("submit", async (e) => {
       usernameSuccess = true;
     });
     if (usernameSuccess) {
-      window.location.replace("../game/index.html");
+      window.location.replace("../index.html");
     }
   } catch (e) {
     errorText.textContent = "Invalid username"
@@ -64,9 +64,9 @@ onAuthStateChanged(auth, async (user) => {
     const userSnapshot = await getDoc(userRef);
 
     if (userSnapshot.exists()) {
-      window.location.replace("../game/index.html");
+      window.location.replace("../index.html");
     }
   } else {
-    window.location.replace("../game/index.html");
+    window.location.replace("../index.html");
   }
 });
