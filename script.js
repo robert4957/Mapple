@@ -1,5 +1,5 @@
 // Firebase
-import { auth, db } from "auth/firebase-config.js";
+import { auth, db } from "./auth/firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { doc, getDoc, runTransaction, collection, query, orderBy, limit, onSnapshot, } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
 
@@ -18,7 +18,7 @@ onAuthStateChanged(auth, async (user) => {
     const userSnapshot = await getDoc(userRef);
 
     if (!userSnapshot.exists()) {
-      window.location.replace("auth/username.html");
+      window.location.replace("./auth/username.html");
     }
   } else {
     logInButton.style.display = "block";
@@ -44,7 +44,7 @@ logOutButton.addEventListener("click", e => {
 
 logInButton.addEventListener("click", e => {
   if (!inGame) {
-    window.location.href = "auth/login.html"
+    window.location.href = "./auth/login.html"
   } else {
     authCantText.textContent = "Cannot log in while in game. Reset to log in."
     setTimeout(() => {
@@ -351,9 +351,9 @@ let gameOver = false;
 let boardSum = null;
 let score = 0;
 let gameMode = GAME_MODE.FILTERED;
-const song = new Audio("assets/fruit_song.mp3");
+const song = new Audio("./assets/fruit_song.mp3");
 song.loop =- true;
-const clickSound = new Audio("assets/click.mp3");
+const clickSound = new Audio("./assets/click.mp3");
 let volume = 100;
 let finalTime = null; // Use if the player gets a full clear.
 let gameClock = 0;
