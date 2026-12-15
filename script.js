@@ -1,272 +1,40 @@
 // Firebase
-import { auth, db } from "./auth/firebase-config.js";
-import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { doc, getDoc, runTransaction, collection, query, orderBy, limit, onSnapshot, } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
-
-let currentUser = null;
-const logInButton = document.querySelector("#log-in");
-const logOutButton = document.querySelector("#log-out")
-const authCantText = document.querySelector("#auth-cant-text");
-
-onAuthStateChanged(auth, async (user) => {
-  if (user) {
-    currentUser = user;
-    logInButton.style.display = "none";
-    logOutButton.style.display = "block";
-    console.log("logged in")
-    const userRef = doc(db, "users", user.uid);
-    const userSnapshot = await getDoc(userRef);
-
-    if (!userSnapshot.exists()) {
-      window.location.replace("./auth/username.html");
-    }
-  } else {
-    logInButton.style.display = "block";
-    logOutButton.style.display = "none";
-  }
-})
-
-logOutButton.addEventListener("click", e => {
-  if (!inGame) {
-    signOut(auth).then(() => {
-      console.log("Log out successful");
-    }).catch(error => {
-      const errorMessage = error.message;
-      alert(errorMessage);
-    })
-  } else {
-    authCantText.textContent = "Cannot log out while in game. Reset to log out."
-    setTimeout(() => {
-      authCantText.textContent = "";
-    }, 3000)
-  }
-})
-
-logInButton.addEventListener("click", e => {
-  if (!inGame) {
-    window.location.href = "./auth/login.html"
-  } else {
-    authCantText.textContent = "Cannot log in while in game. Reset to log in."
-    setTimeout(() => {
-      authCantText.textContent = "";
-    }, 3000)
-  }
-})
-
-async function uploadScore(score, replayAppleArr, replayBuffer, replayBufferClicks) {
-  if (!currentUser) {
-    console.log("not logged in");
-    return;
-  }
-  const uid = currentUser.uid;
-  const todayUTC = new Date().toISOString().slice(0, 10);
-  const userRef = doc(db, "users", uid);
-  const todayScoreRef = gameMode === GAME_MODE.FILTERED ? doc(db, "highScores", todayUTC, "scores", uid) : doc(db, "highScoresClassic", todayUTC, "scores", uid);
-  const allTimeScoreRef = gameMode === GAME_MODE.FILTERED ? doc(db, "highScores", "allTime", "scores", uid) : doc(db, "highScoresClassic", "allTime", "scores", uid)
-  let username = null;
-  let todayScore = 0;
-  let allTimeScore = 0;
-  try {
-      await runTransaction(db, async (transaction) => {
-        const userSnapshot = await transaction.get(userRef);
-        const todayScoreSnapshot = await transaction.get(todayScoreRef);
-        const allTimeScoreSnapshot = await transaction.get(allTimeScoreRef);
-  
-        if (userSnapshot.exists()) {
-          username = userSnapshot.data().username;
-          if (username == null) {
-            return;
-          }
-        } else {
-          return;
-        }
-
-        if (todayScoreSnapshot.exists()) {
-          todayScore = todayScoreSnapshot.data().score;
-        }
-
-
-        if (allTimeScoreSnapshot.exists()) {
-          allTimeScore = allTimeScoreSnapshot.data().score;
-        }
-
-        if (score > todayScore) {
-          console.log(`${score} is higher than ${todayScore}`);
-          transaction.set(todayScoreRef, {username, score, replayAppleArr, replayBuffer, replayBufferClicks});
-        }
-
-        if (score > allTimeScore) {
-          transaction.set(allTimeScoreRef, {username, score, replayAppleArr, replayBuffer, replayBufferClicks});
-        }
-      });
-    } catch (e) {
-      console.log("Score upload failed");
-    }
-}
-
-const allTimeQuery = query(
-  collection(db, "highScores", "allTime", "scores"),
-  orderBy("score", "desc"),
-  limit(10),
-);
-
-
-const todayQuery = query(
-  collection(db, "highScores", new Date().toISOString().slice(0, 10), "scores"),
-  orderBy("score", "desc"),
-  limit(10),
-);
-
-const allTimeClassicQuery = query(
-  collection(db, "highScoresClassic", "allTime", "scores"),
-  orderBy("score", "desc"),
-  limit(10),
-);
-
-const todayClassicQuery = query(
-  collection(db, "highScoresClassic", new Date().toISOString().slice(0, 10), "scores"),
-  orderBy("score", "desc"),
-  limit(10),
-);
-
-let unsubscribeAllTime = null;
-let unsubscribeToday = null;
-let unsubscribeAllTimeClassic = null;
-let unsubscribeTodayClassic = null;
-
-function subscribeLeaderboards(mode) {
-  if (mode == GAME_MODE.FILTERED) {
-    if (!unsubscribeAllTime) {
-      unsubscribeAllTime = onSnapshot(
-        allTimeQuery,
-        (snapshot) => updateLeaderboard(snapshot, "#all-time-leaderboard"),
-        (error) => {
-          console.log(error);
-        }
-      );
-    }
-    if (!unsubscribeToday) {
-      unsubscribeToday = onSnapshot(
-        todayQuery,
-        (snapshot) => updateLeaderboard(snapshot, "#today-leaderboard"),
-        (error) => {
-          console.log(error);
-        }
-      );
-    }
-  } else if (mode == GAME_MODE.CLASSIC) {
-    if (!unsubscribeAllTimeClassic) {
-      unsubscribeAllTimeClassic = onSnapshot(
-        allTimeClassicQuery,
-        (snapshot) => updateLeaderboard(snapshot, "#all-time-leaderboard"),
-        (error) => {
-          console.log(error);
-        }
-      );
-    }
-    if (!unsubscribeTodayClassic) {
-      unsubscribeTodayClassic = onSnapshot(
-        todayClassicQuery,
-        (snapshot) => updateLeaderboard(snapshot, "#today-leaderboard"),
-        (error) => {
-          console.log(error);
-        }
-      );
-    }
-  }
-}
-
-function unsubscribeLeaderboards(mode) {
-  if (mode == GAME_MODE.FILTERED) {
-    if (unsubscribeAllTime) {
-      unsubscribeAllTime();
-      unsubscribeAllTime = null;
-    }
-    if (unsubscribeToday) {
-      unsubscribeToday();
-      unsubscribeToday = null;
-    }
-  } else if (mode == GAME_MODE.CLASSIC) {
-    if (unsubscribeAllTimeClassic) {
-      unsubscribeAllTimeClassic();
-      unsubscribeAllTimeClassic = null;
-    }
-    if (unsubscribeTodayClassic) {
-      unsubscribeTodayClassic();
-      unsubscribeTodayClassic = null;
-    }
-  }
-}
-
-function updateLeaderboard(snapshot, leaderboardSelector) {
-  const topScores = snapshot.docs.map((doc) => doc.data());
-  let position = 1;
-  const leaderboard = document.querySelector(leaderboardSelector)
-  leaderboard.replaceChildren();
-  
-  const topLeaderboard = document.createElement("div");
-  topLeaderboard.classList.add("top-leaderboard");
-  const topText = document.createElement("span");
-  topText.textContent = leaderboardSelector == "#all-time-leaderboard" ? "All Time" : "Today";
-  topLeaderboard.appendChild(topText);
-  leaderboard.appendChild(topLeaderboard);
-
-
-  for (const topScore of topScores) {
-    const username = topScore.username;
-    const aScore = topScore.score;
-    const leaderboardElement = document.createElement("div");
-    leaderboardElement.classList.add("leaderboard-element");
-    const posSpan = document.createElement("span");
-    posSpan.textContent = position++;
-    const userSpan = document.createElement("span");
-    userSpan.textContent = username;
-    const scoreSpan = document.createElement("span");
-    scoreSpan.textContent = aScore;
-    const replaySpan = document.createElement("span");
-    replaySpan.textContent = "View"
-    replaySpan.style = "cursor: pointer;"
-    replaySpan.addEventListener("click", (e) => {
-      if (!inGame) {
-        replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
-        console.log(replayAppleArr);
-        replayBuffer = topScore.replayBuffer;
-        replayBufferClicks = topScore.replayBufferClicks;
-        appleArr = structuredClone(replayAppleArr);
-        inReplay = true;
-        inGame = true;
-        startTime = Date.now();
-        replayClock = startTime;
-        score = 0;
-        song.currentTime = 0;
-        clickSound.currentTime = 0;
-        clickSound.play();
-        song.play();
-        scoreAccel = CANVAS_HEIGHT * 4;
-        scoreHeight = 0;
-        selector = {
-          xStart: null,
-          yStart: null,
-          xEnd: null,
-          yEnd: null,
-          draw: false,
-        }
-      } else {
-        authCantText.textContent = "Cannot load replay while in game";
-        setTimeout(() => {
-          authCantText.textContent = "";
-        }, 3000)
-      }
-    });
-    leaderboardElement.appendChild(posSpan);
-    leaderboardElement.appendChild(userSpan);
-    leaderboardElement.appendChild(scoreSpan);
-    leaderboardElement.appendChild(replaySpan);
-    leaderboard.appendChild(leaderboardElement);
-  }
-}
+import { uploadScore, subscribeLeaderboards, unsubscribeLeaderboards } from "./firebase-main.js";
 
 // -------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+function playReplay(topScore) {
+  if (inGame) {
+    return true;
+  }
+  replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
+  console.log(replayAppleArr);
+  replayBuffer = topScore.replayBuffer;
+  replayBufferClicks = topScore.replayBufferClicks;
+  appleArr = structuredClone(replayAppleArr);
+  inReplay = true;
+  inGame = true;
+  startTime = Date.now();
+  replayClock = startTime;
+  score = 0;
+  song.currentTime = 0;
+  clickSound.currentTime = 0;
+  clickSound.play();
+  song.play();
+  scoreAccel = CANVAS_HEIGHT * 4;
+  scoreHeight = 0;
+  selector = {
+    xStart: null,
+    yStart: null,
+    xEnd: null,
+    yEnd: null,
+    draw: false,
+  }
+  return false;
+}
+
+export {playReplay};
 
 // Replay buffer setup
 let inReplay = false;
@@ -778,7 +546,7 @@ function draw(timestamp) {
     // console.log(`${!gameOver} & ${inGame} & ${recordingReplay}`);
     if (!gameOver && inGame && recordingReplay) {
       console.log("Uploading score");
-      uploadScore(score, replayAppleArr.flat(), replayBuffer.flat(), replayBufferClicks.flat());
+      uploadScore(score, replayAppleArr.flat(), replayBuffer.flat(), replayBufferClicks.flat(), gameMode);
       console.log(replayAppleArr.flat())
       gameOver = true;
     }
