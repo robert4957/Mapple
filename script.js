@@ -1,44 +1,161 @@
 // Firebase
-import { uploadScore, subscribeLeaderboards, unsubscribeLeaderboards } from "./firebase-main.js";
+import { uploadScore, subscribeLeaderboards, unsubscribeLeaderboards, logOut, logIn } from "./firebase-main.js";
 
-// -------------------------------------------------------------------------------------------------------------------------------------------------
+// Initial setup
+
+// Wait for images to load
+async function loadImages() {
+  await Promise.all(
+    Array.from(document.images).map((image) => {
+      if (image.complete) {return Promise.resolve();}
+      return new Promise((resolve) => image.addEventListener("load", resolve));
+    }),
+  );
+}
+await loadImages();
+
+// Preload all fonts drawn on canvas to prevent incorrect text offset
+await Promise.all([document.fonts.load("bold 64px tinos"), document.fonts.load("bold 36px tinos"), document.fonts.load("bold 30px tinos")]);
+
+// Canvas constants
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
 
 
-function playReplay(topScore) {
-  if (inGame) {
-    return true;
+// Sound control
+const song = new Audio("./assets/fruit_song.mp3");
+song.loop = true;
+const clickSound = new Audio("./assets/click.mp3");
+
+const muteMusicCheckbox = document.querySelector("#mute-music");
+muteMusicCheckbox.addEventListener("change", (e) => {
+  if(!e.target.checked) {
+    song.muted = true;
+  } else {
+    song.currentTime = 0;
+    song.muted = false;
   }
-  replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
-  console.log(replayAppleArr);
-  replayBuffer = topScore.replayBuffer;
-  replayBufferClicks = topScore.replayBufferClicks;
-  appleArr = structuredClone(replayAppleArr);
-  inReplay = true;
-  inGame = true;
-  startTime = Date.now();
-  replayClock = startTime;
-  score = 0;
-  song.currentTime = 0;
-  clickSound.currentTime = 0;
-  clickSound.play();
-  song.play();
-  scoreAccel = CANVAS_HEIGHT * 4;
-  scoreHeight = 0;
-  selector = {
-    xStart: null,
-    yStart: null,
-    xEnd: null,
-    yEnd: null,
-    draw: false,
-  }
-  return false;
+});
+
+const volumeSlider = document.querySelector("#volume");
+volumeSlider.addEventListener('input', (e) => {
+  volume = e.target.value;
+  song.volume = volume;
+  clickSound.volume = volume;
+});
+
+let volume = volumeSlider.value;
+song.volume = volume;
+clickSound.volume = volume;
+
+if (muteMusicCheckbox.checked) {
+  song.muted = false;
+} else {
+  song.muted = true;
 }
 
-export {playReplay};
+// Adding sounds to some buttons
+document.querySelector("#switch").addEventListener("click", (e) => {
+  clickSound.currentTime = 0;
+  clickSound.play();
+});
 
-// Replay buffer setup
-let inReplay = false;
-let recordingReplay = true;
+document.querySelector("#mute-music").addEventListener("click", (e) => {
+  clickSound.currentTime = 0;
+  clickSound.play();
+})
+
+
+// Game constants and variables
+const APPLE_SIZE = 64;
+const CANVAS_WIDTH = 1440;
+const CANVAS_HEIGHT  = 940;
+const FILTER = 780;
+const FRUIT_COLUMNS = 17;
+const FRUIT_ROWS = 10;
+const GAME_MODE = Object.freeze({
+  CLASSIC: "classic",
+  FILTERED: "filtered",
+})
+const GAME_STATE = Object.freeze({
+  TITLE_SCREEN: "titleScreen",
+  PLAYING: "playing",
+  GAME_OVER: "gameOver",
+  REPLAY: "replay",
+  SAVING_REPLAY: "savingReplay",
+});
+let score = 0;
+let gameMode = GAME_MODE.FILTERED;
+let gameState = GAME_STATE.TITLE_SCREEN;
+let finalTime = null; // Use if the player gets a full clear.
+let gameClock = 0;
+let replayClock = 0;
+let startTime = Date.now();
+let selector = {
+  xStart: null,
+  yStart: null,
+  xEnd: null,
+  yEnd: null,
+  draw: false,
+};
+
+
+// Apple management
+let appleArr = [];
+const AppleSeperation = APPLE_SIZE + 3;
+const StartPosition = [(CANVAS_WIDTH - AppleSeperation * FRUIT_COLUMNS) / 2, (CANVAS_HEIGHT - AppleSeperation * FRUIT_ROWS) / 2];
+const appleTexture = document.querySelector("#apple");
+const appleTextureSelected = document.querySelector("#apple-selected");
+
+class Apple {
+  constructor(number, xPos, yPos) {
+    this.active = true;
+    this.draw = true;
+    this.selected = false;
+    this.number = number;
+    this.xPos = xPos;
+    this.yPos = yPos;
+    this.xCollision = xPos + APPLE_SIZE / 2;
+    this.yCollision = yPos + APPLE_SIZE / 2;
+    this.xVel = Math.floor(Math.random() * 3001) - 1500;
+    this.yVel = -Math.floor(Math.random() * 1001) - 500;
+    this.spin = this.xVel / 100;
+    this.angle = 0;
+  }
+}
+
+function createAppleArray() {
+  const appleArr = [];
+  while (true) {
+    appleArr.length = 0;
+    let sum = 0;
+    for (let y = 0; y < FRUIT_ROWS; y++) {
+      const row = [];
+      for (let x = 0; x < FRUIT_COLUMNS; x++) {
+        const xPos = StartPosition[0] + AppleSeperation * x;
+        const yPos = StartPosition[1] + AppleSeperation * y;
+        let number = Math.floor(Math.random() * 9) + 1;
+        if (y === FRUIT_ROWS - 1 && x === FRUIT_COLUMNS - 1) { // Last apple
+          number = 10 - sum % 10;
+        }
+        row.push(new Apple(number, xPos, yPos));
+        sum += number;
+      }
+      appleArr.push(row);
+    }
+    if (appleArr[FRUIT_ROWS - 1][FRUIT_COLUMNS - 1].number !== 10) {
+      if (gameMode === GAME_MODE.CLASSIC) {
+        break;
+      } else if (gameMode === GAME_MODE.FILTERED && sum <= FILTER) {
+        break;
+      }
+    }
+  }
+  return appleArr;
+}
+
+
+// Replay management
 let replayBuffer = resetBuffer();
 let replayBufferClicks = resetBuffer();
 let replayAppleArr  = null;
@@ -82,118 +199,36 @@ function fixReplayAppleArray(arr) {
   return newArr;
 }
 
-// Adding sounds to some buttons
-document.querySelector("#switch").addEventListener("click", (e) => {
-  clickSound.currentTime = 0;
-  clickSound.play();
-});
-
-document.querySelector("#mute-music").addEventListener("click", (e) => {
-  clickSound.currentTime = 0;
-  clickSound.play();
-})
-
-// Game
-const APPLE_SIZE = 64;
-const CANVAS_WIDTH = 1440;
-const CANVAS_HEIGHT  = 940;
-const FILTER = 780;
-const FRUIT_COLUMNS = 17;
-const FRUIT_ROWS = 10;
-const GAME_MODE = Object.freeze({
-  CLASSIC: "classic",
-  FILTERED: "filtered",
-})
-let inGame = false;
-let gameOver = false;
-let boardSum = null;
-let score = 0;
-let gameMode = GAME_MODE.FILTERED;
-const song = new Audio("./assets/fruit_song.mp3");
-song.loop =- true;
-const clickSound = new Audio("./assets/click.mp3");
-let volume = 100;
-let finalTime = null; // Use if the player gets a full clear.
-let gameClock = 0;
-let replayClock = 0;
-
-// Wait for images to load
-async function loadImages() {
-  await Promise.all(
-    Array.from(document.images).map((image) => {
-      if (image.complete) {return Promise.resolve();}
-      return new Promise((resolve) => image.addEventListener("load", resolve));
-    }),
-  );
-}
-
-// Preload all fonts drawn on canvas to prevent incorrect text offset
-await Promise.all([
-    document.fonts.load("bold 64px tinos"),
-    document.fonts.load("bold 36px tinos"),
-    document.fonts.load("bold 30px tinos"),
-  ]);
-
-await loadImages();
-const canvas = document.querySelector("canvas");
-
-// Sound control
-const muteMusicCheckbox = document.querySelector("#mute-music");
-muteMusicCheckbox.addEventListener("change", (e) => {
-  if(!e.target.checked) {
-    song.muted = true;
-  } else {
-    song.currentTime = 0;
-    song.muted = false;
+function playReplay(topScore) {
+  if (gameState === GAME_STATE.PLAYING || gameState === GAME_STATE.REPLAY) {
+    return true;
   }
-});
-
-const volumeSlider = document.querySelector("#volume");
-volumeSlider.addEventListener('input', (e) => {
-  volume = e.target.value;
-  console.log(volume);
-  song.volume = volume;
-  clickSound.volume = volume;
-});
-
-if (muteMusicCheckbox.checked) {
-  song.muted = false;;
-} else {
-  song.muted = true;
+  resetVariablesForGame(GAME_STATE.REPLAY, topScore);
+  return false;
 }
 
-volume = volumeSlider.value;
-song.volume = volume;
-clickSound.volume = volume;
+export {playReplay};
 
-let selector = {
-  xStart: null,
-  yStart: null,
-  xEnd: null,
-  yEnd: null,
-  draw: false,
-};
 
+// Selector management
 function updateSelector(e) {
   // Scaling because css makes canvas display differently from internal size
-  const scaleX = canvas.width / canvas.clientWidth;
-  const scaleY = canvas.height / canvas.clientHeight;
-  if (!selector.draw) {
-    selector.xStart = e.offsetX * scaleX;
-    selector.yStart = e.offsetY * scaleY;
-    selector.draw = true;
-  }
-  selector.xEnd = e.offsetX * scaleX;
-  selector.yEnd = e.offsetY * scaleY;
-
-  if (gameClock < 120000 && !inReplay && recordingReplay) {
+  if (gameState === GAME_STATE.PLAYING) {
+    const scaleX = canvas.width / canvas.clientWidth;
+    const scaleY = canvas.height / canvas.clientHeight;
+    if (!selector.draw) {
+      selector.xStart = e.offsetX * scaleX;
+      selector.yStart = e.offsetY * scaleY;
+      selector.draw = true;
+    }
+    selector.xEnd = e.offsetX * scaleX;
+    selector.yEnd = e.offsetY * scaleY;
     replayBuffer[Math.floor(gameClock / 1000)].push({time: gameClock, ...selector})
   }
 }
 
 function checkCollision(remove) {
-  const timePassed = currentTime - startTime;
-  if (timePassed >= 120000 || score == 170) {
+  if (gameState === GAME_STATE.GAME_OVER) {
     return false;
   }
   let [xStart, xEnd] = (selector.xStart < selector.xEnd)
@@ -238,7 +273,7 @@ function checkCollision(remove) {
 
 function removeSelector() {
   // Check if fruit selection sums to 10
-  if (gameClock < 120000 && !inReplay && recordingReplay) {
+  if (gameState === GAME_STATE.PLAYING) {
     replayBufferClicks[Math.floor(gameClock / 1000)].push({time: gameClock, ...selector});
   }
   checkCollision(true);
@@ -246,19 +281,46 @@ function removeSelector() {
     apple.selected = false;
   });
   selector.draw = false;
-  if (!inReplay) {
-    canvas.removeEventListener("pointermove", updateSelector);
-    document.removeEventListener("pointerup", removeSelector);
-  }
+  canvas.removeEventListener("pointermove", updateSelector);
+  document.removeEventListener("pointerup", removeSelector);
 }
 
 canvas.addEventListener("pointerdown", (e) => {
-  if (inGame && gameClock < 120000 && !inReplay && recordingReplay) {
-    // replayBufferClicks[Math.floor(gameClock / 1000)].push({action: "click", time: gameClock});
-    canvas.addEventListener("pointermove", updateSelector);
-    document.addEventListener("pointerup", removeSelector); // On document so selector doesnt behave weirdly when leaving canvas
-  }
+  canvas.addEventListener("pointermove", updateSelector);
+  document.addEventListener("pointerup", removeSelector); // On document so selector doesnt behave weirdly when leaving canvas
 });
+
+
+// Game state management
+function resetVariablesForGame(state, topScore) {
+  if (state === GAME_STATE.PLAYING) {
+    appleArr = createAppleArray();
+    replayAppleArr = structuredClone(appleArr);
+    replayBuffer = resetBuffer();
+    replayBufferClicks = resetBuffer();
+  } else if (state === GAME_STATE.REPLAY) {
+    appleArr = structuredClone(fixReplayAppleArray(topScore.replayAppleArr));
+    replayBuffer = topScore.replayBuffer;
+    replayBufferClicks = topScore.replayBufferClicks;
+  }
+  gameState = state
+  startTime = Date.now();
+  replayClock = startTime;
+  score = 0;
+  song.currentTime = 0;
+  clickSound.currentTime = 0;
+  clickSound.play();
+  song.play();
+  scoreAccel = CANVAS_HEIGHT * 4;
+  scoreHeight = 0;
+  selector = {
+    xStart: null,
+    yStart: null,
+    xEnd: null,
+    yEnd: null,
+    draw: false,
+  }
+}
 
 function changeGameState(e) {
   // Scaling because css makes canvas half size
@@ -273,130 +335,58 @@ function changeGameState(e) {
     const offsetX = e.offsetX * scaleX;
     const offsetY = e.offsetY * scaleY
     ctx.font = "bold 36px tinos";
-  if (!inGame) {
+  if (gameState === GAME_STATE.TITLE_SCREEN) {
     if (offsetX >= xPlayButton && offsetX <= xPlayButtonEnd && offsetY >= yPlayButton && offsetY <= yPlaybuttonEnd) {
-      createAppleArray();
-      replayAppleArr = structuredClone(appleArr);
-      replayBuffer = resetBuffer();
-      replayBufferClicks = resetBuffer();
-      recordingReplay = true;
-      inGame = true;
-      startTime = Date.now();
-      score = 0;
-      song.currentTime = 0;
-      clickSound.currentTime = 0;
-      clickSound.play();
-      song.play();
-      scoreAccel = CANVAS_HEIGHT * 4;
-      scoreHeight = 0;
-      selector = {
-        xStart: null,
-        yStart: null,
-        xEnd: null,
-        yEnd: null,
-        draw: false,
-      }
+      e.currentTarget.addEventListener("pointerup", function ensureClick(e2) {
+        const offsetX = e2.offsetX * scaleX;
+        const offsetY = e2.offsetY * scaleY
+         if (offsetX >= xPlayButton && offsetX <= xPlayButtonEnd && offsetY >= yPlayButton && offsetY <= yPlaybuttonEnd) {
+          resetVariablesForGame(GAME_STATE.PLAYING);
+         }
+        e2.currentTarget.removeEventListener("pointerup", ensureClick);
+      });
     }
   } else {
     // Reset button clicked
     if (offsetX >= 110 && offsetX <= 110 + 95 && offsetY >= CANVAS_HEIGHT  - 55 && offsetY <= CANVAS_HEIGHT  - 55 + 40) {
-      inGame = false;
-      inReplay = false;
-      gameOver = false;
-      song.pause();
-      clickSound.currentTime = 0;
-      clickSound.play();
+      e.currentTarget.addEventListener("pointerup", function ensureClick(e2) {
+        const offsetX = e2.offsetX * scaleX;
+        const offsetY = e2.offsetY * scaleY
+        if (offsetX >= 110 && offsetX <= 110 + 95 && offsetY >= CANVAS_HEIGHT  - 55 && offsetY <= CANVAS_HEIGHT  - 55 + 40) {
+          gameState = GAME_STATE.TITLE_SCREEN
+          song.pause();
+          clickSound.currentTime = 0;
+          clickSound.play();
+        }
+        e2.currentTarget.removeEventListener("pointerup", ensureClick);
+      });
     }
   }
 }
 
-canvas.addEventListener("click", changeGameState);
+canvas.addEventListener("pointerdown", changeGameState);
 
-const ctx = canvas.getContext("2d");
+
+// Main game loop, vsync refresh using requestAnimationFrame
 ctx.font = "bold 36px tinos"
 ctx.textBaseline = "middle";
 const measurement = ctx.measureText("9");
 const textWidth = measurement.width;
-
-class Apple {
-  constructor(number, xPos, yPos) {
-    this.active = true;
-    this.draw = true;
-    this.selected = false;
-    this.number = number;
-    this.xPos = xPos;
-    this.yPos = yPos;
-    this.xCollision = xPos + APPLE_SIZE / 2;
-    this.yCollision = yPos + APPLE_SIZE / 2;
-    this.xVel = Math.floor(Math.random() * 3001) - 1500;
-    this.yVel = -Math.floor(Math.random() * 1001) - 500;
-    this.spin = this.xVel / 100;
-    this.angle = 0;
-  }
-}
-
-// Create fruit
-let appleArr = [];
-const AppleSeperation = APPLE_SIZE + 3;
-const StartPosition = [(CANVAS_WIDTH - AppleSeperation * FRUIT_COLUMNS) / 2, (CANVAS_HEIGHT - AppleSeperation * FRUIT_ROWS) / 2];
-
-
-
-
-function createAppleArray() {
-  console.log(gameMode);
-  while (true) {
-    appleArr.length = 0;
-    let sum = 0;
-    for (let y = 0; y < FRUIT_ROWS; y++) {
-      const row = [];
-      for (let x = 0; x < FRUIT_COLUMNS; x++) {
-        const xPos = StartPosition[0] + AppleSeperation * x;
-        const yPos = StartPosition[1] + AppleSeperation * y;
-        let number = Math.floor(Math.random() * 9) + 1;
-        if (y === FRUIT_ROWS - 1 && x === FRUIT_COLUMNS - 1) { // Last apple
-          number = 10 - sum % 10;
-          // console.log(sum);
-        }
-        row.push(new Apple(number, xPos, yPos));
-        sum += number;
-      }
-      appleArr.push(row);
-    }
-    if (appleArr[FRUIT_ROWS - 1][FRUIT_COLUMNS - 1].number !== 10) {
-      if (gameMode === GAME_MODE.CLASSIC) {
-        console.log(sum);
-        boardSum = sum;
-        break;
-      } else if (gameMode === GAME_MODE.FILTERED && sum <= FILTER) {
-        console.log(sum);
-        boardSum = sum;
-        break;
-      }
-    }
-  }
-}
-
-
-let startTime = Date.now();
-let currentTime = Date.now();
-let previousTimestamp = null;
-const appleTexture = document.querySelector("#apple");
-const appleTextureSelected = document.querySelector("#apple-selected");
 let scoreAccel = CANVAS_HEIGHT * 4;
 let scoreHeight = 0;
+let previousTimestamp = null;
 
-// Main game loop, vsync refresh using requestAnimationFrame
 function draw(timestamp) {
-  if (!previousTimestamp) {previousTimestamp = timestamp;}
+  if (!previousTimestamp) {
+    previousTimestamp = timestamp;
+  }
   let dt = (timestamp - previousTimestamp) / 1000;
   previousTimestamp = timestamp;
   ctx.fillStyle = "white";
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(document.querySelector("#background"), 0, 0);
-  
 
-  if (!inGame && !inReplay) {
+  if (gameState === GAME_STATE.TITLE_SCREEN) {
     ctx.fillStyle = "rgb(0 204 102)";
     ctx.font = "bold 64px tinos"
     const playWidth = ctx.measureText("Play").width;
@@ -419,32 +409,20 @@ function draw(timestamp) {
     return;
   }
 
-  const replayTime = Date.now() - startTime;
-  if (inReplay && replayTime <= 120000) {
-    const previousReplayTime = replayClock;
-    const moveBufferClicks = replayBufferClicks.filter((click) => click.time > previousReplayTime && click.time <= replayTime);
-    const moveBuffer = replayBuffer.filter((pos) => pos.time > previousReplayTime && pos.time <= replayTime);
-    const selPos = moveBuffer.pop();
-    if (selPos) {
-      selector.xStart = selPos.xStart;
-      selector.yStart = selPos.yStart;
-      selector.xEnd = selPos.xEnd;
-      selector.yEnd = selPos.yEnd;
-      selector.draw = selPos.draw;
+  // Update game clock and change game state if game is over
+  gameClock = Date.now() - startTime;
+  if (gameClock >= 120000 || score === 170) {
+    if (gameState === GAME_STATE.PLAYING) {
+      gameState = GAME_STATE.SAVING_REPLAY;
+    } else if (gameState === GAME_STATE.REPLAY) {
+      gameState = GAME_STATE.GAME_OVER;
     }
-    for (let click of moveBufferClicks) {
-      selector.xStart = click.xStart;
-      selector.yStart = click.yStart;
-      selector.xEnd = click.xEnd;
-      selector.yEnd = click.yEnd;
-      selector.draw = click.draw;
-      removeSelector();
+    if (score === 170) {
+      finalTime = gameClock;
     }
-    // console.log(replayClock);
-    replayClock = replayTime;
   }
 
-  // Draw fruit grid
+  // Draw fruit grid for every state other than title screen
   const inactiveFruit = [];
   for (let y = 0; y < FRUIT_ROWS; y++) {
     for (let x = 0; x < FRUIT_COLUMNS; x++) {
@@ -461,6 +439,7 @@ function draw(timestamp) {
       }
     }
   }
+
   // Draw already selected fruit after so appears on top
   for (let apple of inactiveFruit) {
     if (apple.yPos <= CANVAS_HEIGHT ) {
@@ -476,47 +455,63 @@ function draw(timestamp) {
     }
   }
 
-  // Draw selector
-  if (selector.draw && currentTime - startTime <= 120000) {    
-    let [selX, selWidth] = (selector.xStart < selector.xEnd) 
-    ? [selector.xStart, selector.xEnd - selector.xStart] 
-    : [selector.xEnd, selector.xStart - selector.xEnd];
+    if (gameState === GAME_STATE.REPLAY) {
+      const moveBufferClicks = replayBufferClicks.filter((click) => click.time > replayClock && click.time <= gameClock);
+      const moveBuffer = replayBuffer.filter((pos) => pos.time > replayClock && pos.time <= gameClock);
+      const selPos = moveBuffer.pop();
+      if (selPos) {
+        selector.xStart = selPos.xStart;
+        selector.yStart = selPos.yStart;
+        selector.xEnd = selPos.xEnd;
+        selector.yEnd = selPos.yEnd;
+        selector.draw = selPos.draw;
+      }
+      for (let click of moveBufferClicks) {
+        selector.xStart = click.xStart;
+        selector.yStart = click.yStart;
+        selector.xEnd = click.xEnd;
+        selector.yEnd = click.yEnd;
+        selector.draw = click.draw;
+        removeSelector();
+      }
+      replayClock = gameClock;
+    }
 
-    let [selY, selHeight] = (selector.yStart < selector.yEnd) 
-    ? [selector.yStart, selector.yEnd - selector.yStart] 
-    : [selector.yEnd, selector.yStart - selector.yEnd];
-    if (selWidth === 0 && selHeight !== 0) selWidth = 1;
-    if (selWidth !== 0 && selHeight === 0) selHeight = 1;
-    ctx.strokeStyle = "rgb(3, 132, 252)";
-    ctx.fillStyle = checkCollision() ? "rgb(255 0 0 / 40%)" : "rgb(255 180 0 / 30%)";
-    ctx.strokeRect(Math.round(selX) + 0.5, Math.round(selY) + 0.5, Math.round(selWidth), Math.round(selHeight));
-    ctx.fillRect(Math.round(selX) + 1, Math.round(selY) + 1, Math.round(selWidth) - 1 , Math.round(selHeight) - 1);
+  if (gameState === GAME_STATE.PLAYING || gameState === GAME_STATE.REPLAY) {
+    // Draw selector
+    if (selector.draw) {    
+      let [selX, selWidth] = (selector.xStart < selector.xEnd) 
+      ? [selector.xStart, selector.xEnd - selector.xStart] 
+      : [selector.xEnd, selector.xStart - selector.xEnd];
+
+      let [selY, selHeight] = (selector.yStart < selector.yEnd) 
+      ? [selector.yStart, selector.yEnd - selector.yStart] 
+      : [selector.yEnd, selector.yStart - selector.yEnd];
+      if (selWidth === 0 && selHeight !== 0) selWidth = 1;
+      if (selWidth !== 0 && selHeight === 0) selHeight = 1;
+      ctx.strokeStyle = "rgb(3, 132, 252)";
+      ctx.fillStyle = checkCollision() ? "rgb(255 0 0 / 40%)" : "rgb(255 180 0 / 30%)";
+      ctx.strokeRect(Math.round(selX) + 0.5, Math.round(selY) + 0.5, Math.round(selWidth), Math.round(selHeight));
+      ctx.fillRect(Math.round(selX) + 1, Math.round(selY) + 1, Math.round(selWidth) - 1 , Math.round(selHeight) - 1);
+    }
+
+    // Draw score
+    const scoreWidth = ctx.measureText(`${score}`).width;
+    ctx.fillStyle = "rgb(0, 204, 102)";
+    ctx.lineWidth = 2;
+    ctx.fillText(`${score}`, CANVAS_WIDTH - 110 - scoreWidth / 2, 110); // 120 for original parity
+
+
+    // Draw timer
+    ctx.strokeStyle = "rgb(0, 204, 102)";
+    ctx.strokeRect(CANVAS_WIDTH - 120, 180, 18, 600);
+    ctx.fillRect(CANVAS_WIDTH - 119, 181 + (598 / 120000) * gameClock, 16, 598 - (598 / 120000) * gameClock);
   }
 
   // Draw green border after selector and apples
   ctx.drawImage(document.querySelector("#foreground"), 0, 0);
 
-  currentTime = Date.now();
-
-  // Draw score
-  const scoreWidth = ctx.measureText(`${score}`).width;
-  ctx.fillStyle = "rgb(0, 204, 102)";
-  ctx.lineWidth = 2;
-  if (currentTime - startTime < 120000) {
-    ctx.fillText(`${score}`, CANVAS_WIDTH - 110 - scoreWidth / 2, 110); // 120 for original parity
-  }
-
-  // Draw timer
-  // 18 x 600
-  const timePassed = currentTime - startTime;
-  gameClock = timePassed;
-  ctx.strokeStyle = "rgb(0, 204, 102)";
-  if (timePassed < 120000) {
-    ctx.strokeRect(CANVAS_WIDTH - 120, 180, 18, 600);
-    ctx.fillRect(CANVAS_WIDTH - 119, 181 + (598 / 120000) * timePassed, 16, 598 - (598 / 120000) * timePassed);
-  }
-
-  // Draw reset button
+    // Draw reset button
   ctx.strokeStyle = "white";
   ctx.strokeRect(110, CANVAS_HEIGHT  - 55, 95, 40);
   ctx.fillStyle = "white";
@@ -524,33 +519,26 @@ function draw(timestamp) {
   ctx.fillText("Reset", 122, CANVAS_HEIGHT  - 55 + 22,)
   ctx.font = "bold 36px tinos"
 
+
   // End song if game is over
-  if ((timePassed > 120000 || score == 170) && !song.paused) {
+  if ((gameState === GAME_STATE.GAME_OVER || gameState === GAME_STATE.SAVING_REPLAY) && !song.paused) {
     song.pause();
   }
 
-  // Draw game over score
-  if ((timePassed > 120000 || score == 170) && inGame) {
-    if (recordingReplay) {      
-      for (let i = 0; i < replayBuffer.length; i++) {
-        replayBuffer[i] = fixReplayBufferSize(replayBuffer[i]);
-      }
-      for (let i = 0; i < replayBufferClicks.length; i++) {
-        replayBufferClicks[i] = fixReplayBufferSize(replayBufferClicks[i]);
-      }
+  // Save replay if user played game. If user watched replay this state would be skipped
+  if (gameState === GAME_STATE.SAVING_REPLAY) {    
+    for (let i = 0; i < replayBuffer.length; i++) {
+      replayBuffer[i] = fixReplayBufferSize(replayBuffer[i]);
     }
+    for (let i = 0; i < replayBufferClicks.length; i++) {
+      replayBufferClicks[i] = fixReplayBufferSize(replayBufferClicks[i]);
+    }
+    uploadScore(score, replayAppleArr.flat(), replayBuffer.flat(), replayBufferClicks.flat(), gameMode);
+    gameState = GAME_STATE.GAME_OVER;
+  }
 
-    if (score == 170 && !gameOver) {
-      finalTime = Math.round(timePassed / 100) / 10;
-    }
-    // console.log(`${!gameOver} & ${inGame} & ${recordingReplay}`);
-    if (!gameOver && inGame && recordingReplay) {
-      console.log("Uploading score");
-      uploadScore(score, replayAppleArr.flat(), replayBuffer.flat(), replayBufferClicks.flat(), gameMode);
-      console.log(replayAppleArr.flat())
-      gameOver = true;
-    }
-    recordingReplay = false;
+  // Draw game over
+  if (gameState === GAME_STATE.GAME_OVER) {
     ctx.imageSmoothingEnabled = false;
     ctx.font = "bold 96px tinos";
     ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
@@ -585,30 +573,47 @@ function draw(timestamp) {
   requestAnimationFrame(draw);
 } 
 
-requestAnimationFrame(draw);
-
-
-// Change game mode
+// Change gamemode and update leaderboards to reflect current gamemode
 const button = document.querySelector("#switch");
 const filtered = document.querySelector("#filtered");
 const classic = document.querySelector("#classic");
 filtered.classList.add("selected");
 
 function switchMode() {
-  unsubscribeLeaderboards(gameMode);
-  if (gameMode === GAME_MODE.FILTERED) {
-    filtered.classList.remove("selected");
-    classic.classList.add("selected");
-    gameMode = GAME_MODE.CLASSIC;
+  if (gameState === GAME_STATE.TITLE_SCREEN) { 
+    unsubscribeLeaderboards(gameMode); // In firebase-main.js
+    if (gameMode === GAME_MODE.FILTERED) {
+      filtered.classList.remove("selected");
+      classic.classList.add("selected");
+      gameMode = GAME_MODE.CLASSIC;
+    } else {
+      classic.classList.remove("selected");
+      filtered.classList.add("selected");
+      gameMode = GAME_MODE.FILTERED;
+    }
+    subscribeLeaderboards(gameMode); // In firebase-main.js
   } else {
-    classic.classList.remove("selected");
-    filtered.classList.add("selected");
-    gameMode = GAME_MODE.FILTERED;
+    authCantText.textContent = "Cannot switch modes while in game. Reset to switch modes."
+    setTimeout(() => {
+      authCantText.textContent = "";
+    }, 3000);
+    return;
   }
-  subscribeLeaderboards(gameMode);
 }
-
 button.addEventListener("click", switchMode);
-console.log(`Current mode is ${gameMode}`);
 
-subscribeLeaderboards(gameMode);
+subscribeLeaderboards(gameMode); // In firebase-main.js
+
+const logInButton = document.querySelector("#log-in");
+const logOutButton = document.querySelector("#log-out")
+const authCantText = document.querySelector("#auth-cant-text");
+
+logOutButton.addEventListener("click", e => {
+  logOut(gameState); // In firebase-main.js
+});
+
+logInButton.addEventListener("click", e => {
+  logIn(gameState); // In firebase-main.js
+});
+
+requestAnimationFrame(draw);

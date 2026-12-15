@@ -52,12 +52,36 @@ body {
 }
 
 .leaderboard-element {
-  color: white;
   display: flex;
   justify-content: space-between;
+
   margin: 8px;
   border-top: 4px white solid;
   border-bottom: 4px white;
+}
+
+.leaderboard-element2, .leaderboard-element3 {
+  color: white;
+}
+
+.pos-span{
+  margin-right: 20px;
+}
+
+.replay-span {
+  cursor: pointer;
+  margin-left: 20px;
+}
+
+/* Prevent username overflow */
+.user-span {
+  display: inline-block;
+  vertical-align: bottom;
+  min-width: 0;
+  max-width: 300px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; 
 }
 
 .top-leaderboard {

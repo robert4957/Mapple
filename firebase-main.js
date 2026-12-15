@@ -5,6 +5,7 @@ import { playReplay } from "./script.js";
 
 // Auth
 let currentUser = null;
+
 const logInButton = document.querySelector("#log-in");
 const logOutButton = document.querySelector("#log-out")
 const authCantText = document.querySelector("#auth-cant-text");
@@ -14,7 +15,6 @@ onAuthStateChanged(auth, async (user) => {
     currentUser = user;
     logInButton.style.display = "none";
     logOutButton.style.display = "block";
-    console.log("logged in")
     const userRef = doc(db, "users", user.uid);
     const userSnapshot = await getDoc(userRef);
 
@@ -27,10 +27,9 @@ onAuthStateChanged(auth, async (user) => {
   }
 })
 
-logOutButton.addEventListener("click", e => {
-  if (!inGame) {
+function logOut(gameState) {
+  if (gameState === "titleScreen") {
     signOut(auth).then(() => {
-      console.log("Log out successful");
     }).catch(error => {
       const errorMessage = error.message;
       alert(errorMessage);
@@ -41,10 +40,10 @@ logOutButton.addEventListener("click", e => {
       authCantText.textContent = "";
     }, 3000)
   }
-})
+}
 
-logInButton.addEventListener("click", e => {
-  if (!inGame) {
+function logIn(gameState) {
+  if (gameState === "titleScreen") {
     window.location.href = "./auth/login.html"
   } else {
     authCantText.textContent = "Cannot log in while in game. Reset to log in."
@@ -52,11 +51,10 @@ logInButton.addEventListener("click", e => {
       authCantText.textContent = "";
     }, 3000)
   }
-})
+}
 
 async function uploadScore(score, replayAppleArr, replayBuffer, replayBufferClicks, gameMode) {
   if (!currentUser) {
-    console.log("not logged in");
     return;
   }
   const uid = currentUser.uid;
@@ -92,7 +90,6 @@ async function uploadScore(score, replayAppleArr, replayBuffer, replayBufferClic
         }
 
         if (score > todayScore) {
-          console.log(`${score} is higher than ${todayScore}`);
           transaction.set(todayScoreRef, {username, score, replayAppleArr, replayBuffer, replayBufferClicks});
         }
 
@@ -101,7 +98,7 @@ async function uploadScore(score, replayAppleArr, replayBuffer, replayBufferClic
         }
       });
     } catch (e) {
-      console.log("Score upload failed");
+      alert("Score upload failed");
     }
 }
 
@@ -143,7 +140,7 @@ function subscribeLeaderboards(mode) {
         allTimeQuery,
         (snapshot) => updateLeaderboard(snapshot, "#all-time-leaderboard"),
         (error) => {
-          console.log(error);
+          alert(error);
         }
       );
     }
@@ -152,7 +149,7 @@ function subscribeLeaderboards(mode) {
         todayQuery,
         (snapshot) => updateLeaderboard(snapshot, "#today-leaderboard"),
         (error) => {
-          console.log(error);
+          alert(error);
         }
       );
     }
@@ -162,7 +159,7 @@ function subscribeLeaderboards(mode) {
         allTimeClassicQuery,
         (snapshot) => updateLeaderboard(snapshot, "#all-time-leaderboard"),
         (error) => {
-          console.log(error);
+          alert(error);
         }
       );
     }
@@ -171,7 +168,7 @@ function subscribeLeaderboards(mode) {
         todayClassicQuery,
         (snapshot) => updateLeaderboard(snapshot, "#today-leaderboard"),
         (error) => {
-          console.log(error);
+          alert(error);
         }
       );
     }
@@ -219,31 +216,39 @@ function updateLeaderboard(snapshot, leaderboardSelector) {
     const aScore = topScore.score;
     const leaderboardElement = document.createElement("div");
     leaderboardElement.classList.add("leaderboard-element");
+    const leaderboardElement2 = document.createElement("div");
+    leaderboardElement2.classList.add("leaderboard-element2");
+    const leaderboardElement3 = document.createElement("div");
+    leaderboardElement3.classList.add("leaderboard-element3");
     const posSpan = document.createElement("span");
+    posSpan.classList.add("pos-span");
     posSpan.textContent = position++;
     const userSpan = document.createElement("span");
+    userSpan.classList.add("user-span");
     userSpan.textContent = username;
     const scoreSpan = document.createElement("span");
     scoreSpan.textContent = aScore;
     const replaySpan = document.createElement("span");
+    replaySpan.classList.add("replay-span");
     replaySpan.textContent = "View"
-    replaySpan.style = "cursor: pointer;"
     replaySpan.addEventListener("click", (e) => {
-      let inGame = playReplay(topScore);
+      const inGame = playReplay(topScore);
       if (inGame) {
-        authCantText.textContent = "Cannot load replay while in game";
+        authCantText.textContent = "Cannot load replay while in game. Reset to lead replay.";
         setTimeout(() => {
           authCantText.textContent = "";
         }, 3000)
       }
     });
-    leaderboardElement.appendChild(posSpan);
-    leaderboardElement.appendChild(userSpan);
-    leaderboardElement.appendChild(scoreSpan);
-    leaderboardElement.appendChild(replaySpan);
+    leaderboardElement2.appendChild(posSpan);
+    leaderboardElement2.appendChild(userSpan);
+    leaderboardElement3.appendChild(scoreSpan);
+    leaderboardElement3.appendChild(replaySpan);
     leaderboard.appendChild(leaderboardElement);
+    leaderboardElement.appendChild(leaderboardElement2)
+    leaderboardElement.appendChild(leaderboardElement3)
   }
 }
 
 
-export {uploadScore, subscribeLeaderboards, unsubscribeLeaderboards};
+export {uploadScore, subscribeLeaderboards, unsubscribeLeaderboards, logOut, logIn};
