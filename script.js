@@ -61,8 +61,8 @@ async function uploadScore(score, replayAppleArr, replayBuffer, replayBufferClic
   const uid = currentUser.uid;
   const todayUTC = new Date().toISOString().slice(0, 10);
   const userRef = doc(db, "users", uid);
-  const todayScoreRef = doc(db, "highScores", todayUTC, "scores", uid);
-  const allTimeScoreRef = doc(db, "highScores", "allTime", "scores", uid);
+  const todayScoreRef = gameMode === GAME_MODE.FILTERED ? doc(db, "highScores", todayUTC, "scores", uid) : doc(db, "highScoresClassic", todayUTC, "scores", uid);
+  const allTimeScoreRef = gameMode === GAME_MODE.FILTERED ? doc(db, "highScores", "allTime", "scores", uid) : doc(db, "highScoresClassic", "allTime", "scores", uid)
   let username = null;
   let todayScore = 0;
   let allTimeScore = 0;
@@ -117,166 +117,149 @@ const todayQuery = query(
   limit(10),
 );
 
-
-
-onSnapshot(
-  allTimeQuery,
-  (snapshot) => {
-    const topScores = snapshot.docs.map((doc) => doc.data());
-    let position = 1;
-    const leaderboard = document.querySelector("#all-time-leaderboard")
-    leaderboard.replaceChildren();
-    
-    const topLeaderboard = document.createElement("div");
-    topLeaderboard.classList.add("top-leaderboard");
-    const topText = document.createElement("span");
-    topText.textContent = "All Time";
-    topLeaderboard.appendChild(topText);
-    leaderboard.appendChild(topLeaderboard);
-
-
-    for (const topScore of topScores) {
-      const username = topScore.username;
-      const aScore = topScore.score;
-      const leaderboardElement = document.createElement("div");
-      leaderboardElement.classList.add("leaderboard-element");
-      const posSpan = document.createElement("span");
-      posSpan.textContent = position++;
-      const userSpan = document.createElement("span");
-      userSpan.textContent = username;
-      const scoreSpan = document.createElement("span");
-      scoreSpan.textContent = aScore;
-      const replaySpan = document.createElement("span");
-      replaySpan.textContent = "View"
-      replaySpan.style = "cursor: pointer;"
-      replaySpan.addEventListener("click", (e) => {
-        if (!inGame) {
-          replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
-          console.log(replayAppleArr);
-          replayBuffer = topScore.replayBuffer;
-          replayBufferClicks = topScore.replayBufferClicks;
-          appleArr = structuredClone(replayAppleArr);
-          inReplay = true;
-          inGame = true;
-          startTime = Date.now();
-          replayClock = startTime;
-          score = 0;
-          song.currentTime = 0;
-          clickSound.currentTime = 0;
-          clickSound.play();
-          song.play();
-          scoreAccel = CANVAS_HEIGHT * 4;
-          scoreHeight = 0;
-        } else {
-          authCantText.textContent = "Cannot load replay while in game";
-          setTimeout(() => {
-            authCantText.textContent = "";
-          }, 3000)
-        }
-      });
-      leaderboardElement.appendChild(posSpan);
-      leaderboardElement.appendChild(userSpan);
-      leaderboardElement.appendChild(scoreSpan);
-      leaderboardElement.appendChild(replaySpan);
-      leaderboard.appendChild(leaderboardElement);
-    }
-    console.log(topScores);
-  },
-  (error) => {
-    console.log(error);
-  }
+const allTimeClassicQuery = query(
+  collection(db, "highScoresClassic", "allTime", "scores"),
+  orderBy("score", "desc"),
+  limit(10),
 );
 
-onSnapshot(
-  todayQuery,
-  (snapshot) => {
-    const topScores = snapshot.docs.map((doc) => doc.data());
-    let position = 1;
-    const leaderboard = document.querySelector("#today-leaderboard")
-    leaderboard.replaceChildren();
-    
-    const topLeaderboard = document.createElement("div");
-    topLeaderboard.classList.add("top-leaderboard");
-    const topText = document.createElement("span");
-    topText.textContent = "Today";
-    topLeaderboard.appendChild(topText);
-    leaderboard.appendChild(topLeaderboard);
-
-
-    for (const topScore of topScores) {
-      const username = topScore.username;
-      const aScore = topScore.score;
-      const leaderboardElement = document.createElement("div");
-      leaderboardElement.classList.add("leaderboard-element");
-      const posSpan = document.createElement("span");
-      posSpan.textContent = position++;
-      const userSpan = document.createElement("span");
-      userSpan.textContent = username;
-      const scoreSpan = document.createElement("span");
-      scoreSpan.textContent = aScore;
-      const replaySpan = document.createElement("span");
-      replaySpan.textContent = "View"
-      replaySpan.style = "cursor: pointer;"
-      replaySpan.addEventListener("click", (e) => {
-        if (!inGame) {
-          replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
-          console.log(replayAppleArr);
-          replayBuffer = topScore.replayBuffer;
-          replayBufferClicks = topScore.replayBufferClicks;
-          appleArr = structuredClone(replayAppleArr);
-          inReplay = true;
-          inGame = true;
-          startTime = Date.now();
-          replayClock = startTime;
-          score = 0;
-          song.currentTime = 0;
-          clickSound.currentTime = 0;
-          clickSound.play();
-          song.play();
-          scoreAccel = CANVAS_HEIGHT * 4;
-          scoreHeight = 0;
-        } else {
-          authCantText.textContent = "Cannot load replay while in game";
-          setTimeout(() => {
-            authCantText.textContent = "";
-          }, 3000)
-        }
-      });
-      leaderboardElement.appendChild(posSpan);
-      leaderboardElement.appendChild(userSpan);
-      leaderboardElement.appendChild(scoreSpan);
-      leaderboardElement.appendChild(replaySpan);
-      leaderboard.appendChild(leaderboardElement);
-    }
-    console.log(topScores);
-  },
-  (error) => {
-    console.log(error);
-  }
+const todayClassicQuery = query(
+  collection(db, "highScoresClassic", new Date().toISOString().slice(0, 10), "scores"),
+  orderBy("score", "desc"),
+  limit(10),
 );
 
+let unsubscribeAllTime = null;
+let unsubscribeToday = null;
+let unsubscribeAllTimeClassic = null;
+let unsubscribeTodayClassic = null;
+
+function subscribeLeaderboards(mode) {
+  if (mode == GAME_MODE.FILTERED) {
+    if (!unsubscribeAllTime) {
+      unsubscribeAllTime = onSnapshot(
+        allTimeQuery,
+        (snapshot) => updateLeaderboard(snapshot, "#all-time-leaderboard"),
+        (error) => {
+          console.log(error);
+        }
+      );
+    }
+    if (!unsubscribeToday) {
+      unsubscribeToday = onSnapshot(
+        todayQuery,
+        (snapshot) => updateLeaderboard(snapshot, "#today-leaderboard"),
+        (error) => {
+          console.log(error);
+        }
+      );
+    }
+  } else if (mode == GAME_MODE.CLASSIC) {
+    if (!unsubscribeAllTimeClassic) {
+      unsubscribeAllTimeClassic = onSnapshot(
+        allTimeClassicQuery,
+        (snapshot) => updateLeaderboard(snapshot, "#all-time-leaderboard"),
+        (error) => {
+          console.log(error);
+        }
+      );
+    }
+    if (!unsubscribeTodayClassic) {
+      unsubscribeTodayClassic = onSnapshot(
+        todayClassicQuery,
+        (snapshot) => updateLeaderboard(snapshot, "#today-leaderboard"),
+        (error) => {
+          console.log(error);
+        }
+      );
+    }
+  }
+}
+
+function unsubscribeLeaderboards(mode) {
+  if (mode == GAME_MODE.FILTERED) {
+    if (unsubscribeAllTime) {
+      unsubscribeAllTime();
+      unsubscribeAllTime = null;
+    }
+    if (unsubscribeToday) {
+      unsubscribeToday();
+      unsubscribeToday = null;
+    }
+  } else if (mode == GAME_MODE.CLASSIC) {
+    if (unsubscribeAllTimeClassic) {
+      unsubscribeAllTimeClassic();
+      unsubscribeAllTimeClassic = null;
+    }
+    if (unsubscribeTodayClassic) {
+      unsubscribeTodayClassic();
+      unsubscribeTodayClassic = null;
+    }
+  }
+}
+
+function updateLeaderboard(snapshot, leaderboardSelector) {
+  const topScores = snapshot.docs.map((doc) => doc.data());
+  let position = 1;
+  const leaderboard = document.querySelector(leaderboardSelector)
+  leaderboard.replaceChildren();
+  
+  const topLeaderboard = document.createElement("div");
+  topLeaderboard.classList.add("top-leaderboard");
+  const topText = document.createElement("span");
+  topText.textContent = leaderboardSelector == "#all-time-leaderboard" ? "All Time" : "Today";
+  topLeaderboard.appendChild(topText);
+  leaderboard.appendChild(topLeaderboard);
+
+
+  for (const topScore of topScores) {
+    const username = topScore.username;
+    const aScore = topScore.score;
+    const leaderboardElement = document.createElement("div");
+    leaderboardElement.classList.add("leaderboard-element");
+    const posSpan = document.createElement("span");
+    posSpan.textContent = position++;
+    const userSpan = document.createElement("span");
+    userSpan.textContent = username;
+    const scoreSpan = document.createElement("span");
+    scoreSpan.textContent = aScore;
+    const replaySpan = document.createElement("span");
+    replaySpan.textContent = "View"
+    replaySpan.style = "cursor: pointer;"
+    replaySpan.addEventListener("click", (e) => {
+      if (!inGame) {
+        replayAppleArr = fixReplayAppleArray(topScore.replayAppleArr);
+        console.log(replayAppleArr);
+        replayBuffer = topScore.replayBuffer;
+        replayBufferClicks = topScore.replayBufferClicks;
+        appleArr = structuredClone(replayAppleArr);
+        inReplay = true;
+        inGame = true;
+        startTime = Date.now();
+        replayClock = startTime;
+        score = 0;
+        song.currentTime = 0;
+        clickSound.currentTime = 0;
+        clickSound.play();
+        song.play();
+        scoreAccel = CANVAS_HEIGHT * 4;
+        scoreHeight = 0;
+      } else {
+        authCantText.textContent = "Cannot load replay while in game";
+        setTimeout(() => {
+          authCantText.textContent = "";
+        }, 3000)
+      }
+    });
+    leaderboardElement.appendChild(posSpan);
+    leaderboardElement.appendChild(userSpan);
+    leaderboardElement.appendChild(scoreSpan);
+    leaderboardElement.appendChild(replaySpan);
+    leaderboard.appendChild(leaderboardElement);
+  }
+}
 
 // -------------------------------------------------------------------------------------------------------------------------------------------------
-
-// Temp
-// document.querySelector("#test-button").addEventListener("click", (e) => {
-//   if (!inGame) {
-//     appleArr = structuredClone(replayAppleArr);
-//     inReplay = true;
-//     inGame = true;
-//     startTime = Date.now();
-//     replayClock = startTime;
-//     score = 0;
-//     song.currentTime = 0;
-//     clickSound.currentTime = 0;
-//     clickSound.play();
-//     song.play();
-//     scoreAccel = CANVAS_HEIGHT * 4;
-//     scoreHeight = 0;
-//   }
-// });
-
-
 
 // Replay buffer setup
 let inReplay = false;
@@ -830,6 +813,7 @@ const classic = document.querySelector("#classic");
 filtered.classList.add("selected");
 
 function switchMode() {
+  unsubscribeLeaderboards(gameMode);
   if (gameMode === GAME_MODE.FILTERED) {
     filtered.classList.remove("selected");
     classic.classList.add("selected");
@@ -839,8 +823,10 @@ function switchMode() {
     filtered.classList.add("selected");
     gameMode = GAME_MODE.FILTERED;
   }
-  console.log(`Mode switched to ${gameMode}`);
+  subscribeLeaderboards(gameMode);
 }
 
 button.addEventListener("click", switchMode);
 console.log(`Current mode is ${gameMode}`);
+
+subscribeLeaderboards(gameMode);

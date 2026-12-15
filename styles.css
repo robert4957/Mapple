@@ -21,9 +21,9 @@ body {
   height: auto;
   display: block;
   margin: 0 auto;
-  /* Block screen scrolling when touching canvas */
   touch-action: none;
 }
+
 #above, #leaderboards {
   display: flex;
   justify-content: space-between;
@@ -52,10 +52,6 @@ body {
 }
 
 .leaderboard-element {
-  /* border-top: 4px white solid; */
-  /* border-bottom: 4px white solid; */
-  /* padding: 4px; */
-  /* margin: 30px; */
   color: white;
   display: flex;
   justify-content: space-between;
@@ -86,7 +82,6 @@ img {
   display: none;
 }
 
-
 .button-container {
   display: flex;
   justify-content: center;
@@ -97,7 +92,6 @@ img {
 
 div {
   color: gray;
-  /* font-size: 1vw; */
 }
 
 .selected {
@@ -112,7 +106,6 @@ input {
   background-color: #00cc66; 
   border: none;
   padding: 4px 12px;
-  /* border-radius: 20px; */
   display: block;
   cursor: pointer;
 }
