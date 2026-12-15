@@ -244,6 +244,13 @@ function updateLeaderboard(snapshot, leaderboardSelector) {
         song.play();
         scoreAccel = CANVAS_HEIGHT * 4;
         scoreHeight = 0;
+        selector = {
+          xStart: null,
+          yStart: null,
+          xEnd: null,
+          yEnd: null,
+          draw: false,
+        }
       } else {
         authCantText.textContent = "Cannot load replay while in game";
         setTimeout(() => {
@@ -514,6 +521,13 @@ function changeGameState(e) {
       song.play();
       scoreAccel = CANVAS_HEIGHT * 4;
       scoreHeight = 0;
+      selector = {
+        xStart: null,
+        yStart: null,
+        xEnd: null,
+        yEnd: null,
+        draw: false,
+      }
     }
   } else {
     // Reset button clicked
